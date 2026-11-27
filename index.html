@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Касса</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: linear-gradient(160deg, #e0f7ff, #f9e8ff); min-height: 100vh; color: #222; user-select: none; }
+  .screen { display: none; padding: 16px; max-width: 480px; margin: 0 auto; }
+  .screen.active { display: flex; flex-direction: column; min-height: 100vh; }
+  h1 { font-size: 28px; margin: 8px 0 12px; }
+  .sub { font-size: 18px; margin-bottom: 8px; color: #555; }
+  .products { flex: 1; overflow-y: auto; padding-bottom: 8px; }
+  .product { background: #fff; border-radius: 16px; padding: 12px 16px; margin-bottom: 8px; display: flex; align-items: center; gap: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.06); cursor: pointer; transition: transform .1s; }
+  .product:active { transform: scale(.98); }
+  .product .emoji { font-size: 34px; }
+  .product .info { flex: 1; }
+  .product .name { font-size: 18px; font-weight: 600; }
+  .product .price { font-size: 15px; color: #666; }
+  .product .qty { background: #ff6b9d; color: #fff; font-weight: 700; border-radius: 999px; padding: 2px 10px; font-size: 15px; min-width: 32px; text-align: center; }
+  .product .plus { background: #4cd964; color: #fff; font-size: 22px; font-weight: 700; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+  .total-card { background: #fff; border-radius: 20px; padding: 16px; box-shadow: 0 -4px 20px rgba(0,0,0,.08); }
+  .total-card .total { font-size: 30px; font-weight: 800; margin-bottom: 10px; }
+  .btns { display: flex; gap: 10px; }
+  .btn { flex: 1; border: none; border-radius: 16px; padding: 16px; font-size: 18px; font-weight: 700; color: #fff; cursor: pointer; transition: transform .1s; }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn.cash { background: #ffb800; }
+  .btn.card { background: #3d7eff; }
+  .btn.green { background: #4cd964; }
+  .btn.gray { background: #ddd; color: #333; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .link { background: none; border: none; color: #3d7eff; font-size: 16px; font-weight: 600; cursor: pointer; padding: 8px; }
+  .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .big-emoji { font-size: 80px; margin-bottom: 8px; }
+  .pay-label { font-size: 20px; color: #555; }
+  .pay-total { font-size: 46px; font-weight: 900; margin: 4px 0 24px; }
+  .spinner { width: 64px; height: 64px; border: 6px solid #e0e0e0; border-top-color: #3d7eff; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 16px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .success-check { font-size: 100px; animation: pop .5s ease-out; }
+  @keyframes pop { 0% { transform: scale(0); } 70% { transform: scale(1.2); } 100% { transform: scale(1); } }
+  .success-title { font-size: 30px; font-weight: 800; color: #4cd964; margin: 8px 0; }
+  @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+  .pulse { animation: pulse 1.2s infinite; }
+</style>
+</head>
+<body>
+
+<div class="screen active" id="screen-shop">
+  <div class="topbar"><h1>Касса 🛒</h1><button class="link" id="btn-reset" style="display:none">Сброс</button></div>
+  <div class="sub">Выбери товары</div>
+  <div class="products" id="products"></div>
+  <div class="total-card">
+    <div class="total" id="total">Итого: 0 ₽</div>
+    <div class="btns">
+      <button class="btn cash" id="btn-cash" disabled>💵 Наличные</button>
+      <button class="btn card" id="btn-card" disabled>💳 Картой</button>
+    </div>
+  </div>
+</div>
+
+<div class="screen" id="screen-cash">
+  <div class="center">
+    <div class="big-emoji">💵</div>
+    <div class="pay-label">К оплате</div>
+    <div class="pay-total" id="cash-total">0 ₽</div>
+    <button class="btn green pulse" style="width:100%;height:70px" id="btn-cash-pay">Оплатить наличными</button>
+    <div style="height:12px"></div>
+    <button class="btn gray" style="width:100%" id="btn-cash-back">Назад</button>
+  </div>
+</div>
+
+<div class="screen" id="screen-card">
+  <div class="center">
+    <div class="big-emoji" id="card-emoji">💳</div>
+    <div class="pay-label">К оплате</div>
+    <div class="pay-total" id="card-total">0 ₽</div>
+    <div id="card-idle">
+      <div style="font-size:18px;margin-bottom:16px;color:#555">Приложи карту к терминалу</div>
+      <button class="btn card pulse" style="width:100%;height:70px" id="btn-tap">📱 Приложить карту</button>
+    </div>
+    <div id="card-paying" style="display:none">
+      <div class="spinner"></div>
+      <div style="font-size:20px">Оплата...</div>
+    </div>
+    <div style="height:12px"></div>
+    <button class="btn gray" style="width:100%" id="btn-card-back">Назад</button>
+  </div>
+</div>
+
+<div class="screen" id="screen-success">
+  <div class="center">
+    <div class="success-check">✅</div>
+    <div class="success-title">Оплата успешна!</div>
+    <div style="font-size:22px" id="success-total">0 ₽</div>
+    <div style="height:32px"></div>
+    <button class="btn green" style="width:100%;height:70px" id="btn-new">Новая покупка</button>
+  </div>
+</div>
+
+<script>
+  // ЗВУКИ
+  let audioCtx = null;
+  function getAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+  function beep(freq, dur, delay = 0, volume = 0.18) {
+    const ctx = getAudio();
+    const t0 = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine"; osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0, t0);
+    gain.gain.linearRampToValueAtTime(volume, t0 + 0.005);
+    gain.gain.setValueAtTime(volume, t0 + dur - 0.01);
+    gain.gain.linearRampToValueAtTime(0, t0 + dur);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
+  }
+  function soundAdd() { beep(1200, 0.08, 0, 0.16); }
+  function soundTapCard() { beep(1760, 0.09, 0, 0.22); beep(1760, 0.09, 0.13, 0.22); }
+  function soundSuccess() { beep(523, 0.10, 0, 0.20); beep(659, 0.10, 0.11, 0.20); beep(784, 0.10, 0.22, 0.20); beep(1047, 0.22, 0.33, 0.22); }
+  document.addEventListener("click", () => getAudio(), { once: true });
+
+  // ЛОГИКА
+  const PRODUCTS = [
+    { emoji: "🍎", name: "Яблоко", price: 30 }, { emoji: "🍌", name: "Банан", price: 25 },
+    { emoji: "🍞", name: "Хлеб", price: 45 }, { emoji: "🥛", name: "Молоко", price: 80 },
+    { emoji: "🍫", name: "Шоколад", price: 60 }, { emoji: "🧃", name: "Сок", price: 70 },
+    { emoji: "🍪", name: "Печенье", price: 50 }, { emoji: "🧸", name: "Игрушка", price: 150 }
+  ];
+  let cart = {}; let paying = false;
+  const $ = id => document.getElementById(id);
+
+  function total() { return Object.entries(cart).reduce((s, [i, q]) => s + PRODUCTS[i].price * q, 0); }
+  function showScreen(name) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    $('screen-' + name).classList.add('active');
+  }
+  function renderShop() {
+    const box = $('products'); box.innerHTML = '';
+    PRODUCTS.forEach((p, i) => {
+      const q = cart[i] || 0;
+      const el = document.createElement('div');
+      el.className = 'product';
+      el.innerHTML = `<div class="emoji">${p.emoji}</div><div class="info"><div class="name">${p.name}</div><div class="price">${p.price} ₽</div></div>${q > 0 ? `<div class="qty">×${q}</div>` : ''}<div class="plus">+</div>`;
+      el.addEventListener('click', () => { cart[i] = (cart[i] || 0) + 1; soundAdd(); renderShop(); });
+      box.appendChild(el);
+    });
+    $('total').textContent = `Итого: ${total()} ₽`;
+    const empty = Object.keys(cart).length === 0;
+    $('btn-cash').disabled = empty; $('btn-card').disabled = empty;
+    $('btn-reset').style.display = empty ? 'none' : 'inline';
+  }
+  function reset() { cart = {}; paying = false; renderShop(); showScreen('shop'); }
+
+  $('btn-reset').addEventListener('click', reset);
+  $('btn-cash').addEventListener('click', () => { $('cash-total').textContent = total() + ' ₽'; showScreen('cash'); });
+  $('btn-card').addEventListener('click', () => {
+    $('card-total').textContent = total() + ' ₽';
+    $('card-idle').style.display = 'block'; $('card-paying').style.display = 'none';
+    $('btn-card-back').style.display = 'block'; showScreen('card');
+  });
+  $('btn-cash-back').addEventListener('click', () => showScreen('shop'));
+  $('btn-cash-pay').addEventListener('click', () => { $('success-total').textContent = 'Оплачено: ' + total() + ' ₽'; showScreen('success'); soundSuccess(); });
+  $('btn-card-back').addEventListener('click', () => { if (!paying) showScreen('shop'); });
+  $('btn-tap').addEventListener('click', () => {
+    if (paying) return;
+    paying = true; soundTapCard();
+    $('card-idle').style.display = 'none'; $('card-paying').style.display = 'block'; $('btn-card-back').style.display = 'none';
+    setTimeout(() => {
+      paying = false; $('success-total').textContent = 'Оплачено: ' + total() + ' ₽'; showScreen('success'); soundSuccess();
+    }, 1500);
+  });
+  $('btn-new').addEventListener('click', reset);
+  renderShop();
+</script>
+</body>
+</html>
